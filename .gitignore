@@ -15,6 +15,9 @@ staticfiles/
 
 loadtest/users.csv
 loadtest/resultados_*.csv
+loadtest/relatorio*.html
+loadtest/ambiente_info_*.txt
+loadtest/logs/
 
 .vscode/
 .idea/

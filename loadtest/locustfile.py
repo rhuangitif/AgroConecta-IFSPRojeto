@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 from itertools import count
 from pathlib import Path
 
-from locust import HttpUser, task
+from locust import HttpUser, constant, task
 from locust.exception import StopUser
 
 
@@ -70,10 +70,13 @@ def _token_csrf(html):
 
 
 class FluxoCompraUser(HttpUser):
-	wait_time = lambda self: 0
+	wait_time = constant(210)
+	pedidos_por_usuario = 5
 
 	def on_start(self):
 		self.conta = _proxima_conta()
+		self.pedidos_finalizados = 0
+		self.autenticado = False
 		try:
 			self.product_id = int(os.environ['LOADTEST_PRODUCT_ID'])
 		except (KeyError, ValueError) as erro:
@@ -129,26 +132,28 @@ class FluxoCompraUser(HttpUser):
 		detalhe = self._get_html(
 			caminho_detalhe,
 			'02 - detalhe do produto',
-			'Entre para comprar',
+			'Entre para comprar' if not self.autenticado else None,
 		)
 		if 'Esgotado' in detalhe:
 			raise StopUser()
 
-		login_html = self._get_html('/login/', '03 - formulário de login')
-		csrf_login = _token_csrf(login_html)
-		if not csrf_login:
-			raise RuntimeError('O formulário de login não contém token CSRF.')
-		self._post_form(
-			'/login/',
-			'04 - login',
-			{
-				'username': self.conta['username'],
-				'password': self.conta['password'],
-				'next': '',
-			},
-			csrf_login,
-			r'^/perfil/?$',
-		)
+		if not self.autenticado:
+			login_html = self._get_html('/login/', '03 - formulário de login')
+			csrf_login = _token_csrf(login_html)
+			if not csrf_login:
+				raise RuntimeError('O formulário de login não contém token CSRF.')
+			self._post_form(
+				'/login/',
+				'04 - login',
+				{
+					'username': self.conta['username'],
+					'password': self.conta['password'],
+					'next': '',
+				},
+				csrf_login,
+				r'^/perfil/?$',
+			)
+			self.autenticado = True
 
 		carrinho_html = self._get_html('/carrinho/', '05 - carrinho vazio')
 		if 'Seu carrinho está vazio' not in carrinho_html:
@@ -162,7 +167,7 @@ class FluxoCompraUser(HttpUser):
 		self._post_form(
 			f'/carrinho/adicionar/{self.product_id}/',
 			'06 - adicionar ao carrinho',
-			{'quantidade': '1'},
+			{'quantidade': '2'},
 			csrf_carrinho,
 			r'^/carrinho/?$',
 		)
@@ -188,4 +193,6 @@ class FluxoCompraUser(HttpUser):
 			csrf_checkout,
 			r'^/pedidos/\d+/$',
 		)
-		raise StopUser()
+		self.pedidos_finalizados += 1
+		if self.pedidos_finalizados >= self.pedidos_por_usuario:
+			raise StopUser()
