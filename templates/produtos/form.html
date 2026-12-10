@@ -18,7 +18,14 @@
                             {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
                         </div>
                     {% else %}
-                        <div class="mb-3">{{ field.label_tag }}{{ field }}{% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}</div>
+                        <div class="mb-3">
+                            {{ field.label_tag }}
+                            {% if field.name == 'imagem' and produto.imagem %}
+                                <div><img src="{{ produto.imagem.url }}" class="img-fluid rounded border mb-2" alt="Imagem atual de {{ produto.nome }}" style="max-height: 12rem;"></div>
+                            {% endif %}
+                            {{ field }}
+                            {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                        </div>
                     {% endif %}
                 {% endfor %}
                 <button class="btn btn-agro" type="submit"><i class="fa-solid fa-floppy-disk me-2"></i>Salvar produto</button>

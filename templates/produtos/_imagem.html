@@ -1,0 +1,5 @@
+{% if produto.imagem %}
+    <img src="{{ produto.imagem.url }}" class="w-100 h-100 object-fit-cover" alt="{{ produto.nome }}">
+{% else %}
+    <i class="fa-solid fa-seedling text-success fs-1" aria-hidden="true"></i>
+{% endif %}

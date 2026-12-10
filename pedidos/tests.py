@@ -72,6 +72,19 @@ class PedidoTests(TestCase):
 		self.assertFalse(form.is_valid())
 		self.assertIn('estado_entrega', form.errors)
 
+	def test_checkout_exibe_logos_das_formas_de_pagamento(self):
+		self.adicionar_ao_carrinho(1)
+
+		response = self.client.get(reverse('carrinho:ver'))
+
+		for logo in (
+			'images/pagamentos/pix.svg',
+			'images/pagamentos/cartao.svg',
+			'images/pagamentos/boleto.svg',
+		):
+			self.assertContains(response, logo)
+		self.assertContains(response, 'type="radio"')
+
 	def test_formulario_de_pedido_rejeita_forma_de_pagamento_desconhecida(self):
 		pedido = Pedido(
 			usuario=self.usuario,

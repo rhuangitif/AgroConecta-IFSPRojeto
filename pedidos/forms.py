@@ -23,6 +23,9 @@ class PedidoForm(BootstrapFieldsMixin, forms.ModelForm):
 			'observacoes',
 		)
 		widgets = {
+			'forma_pagamento': forms.RadioSelect(
+				attrs={'class': 'form-check-input m-0 flex-shrink-0'},
+			),
 			'observacoes': forms.Textarea(attrs={'rows': 3}),
 		}
 		labels = {
