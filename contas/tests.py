@@ -1,6 +1,10 @@
+import os
+import secrets
 from io import StringIO
+from unittest.mock import patch
 
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
 
 from django.contrib.auth import get_user_model
@@ -32,6 +36,7 @@ class AutenticacaoTests(TestCase):
 		)
 
 	def test_cadastro_de_agricultor_cria_perfil_e_autentica(self):
+		password = secrets.token_urlsafe(24)
 		response = self.client.post(
 			reverse('contas:cadastro'),
 			{
@@ -43,18 +48,19 @@ class AutenticacaoTests(TestCase):
 				'cidade': 'Maceio',
 				'estado': 'AL',
 				'cnpj': '123',
-				'password1': 'AgroConecta#2026',
-				'password2': 'AgroConecta#2026',
+				'password1': password,
+				'password2': password,
 			},
 		)
 
 		self.assertRedirects(response, reverse('contas:perfil'))
 		user = User.objects.get(username='agricultor@teste.local')
 		self.assertEqual(user.perfil.tipo, Perfil.Tipo.AGRICULTOR)
-		self.assertTrue(user.check_password('AgroConecta#2026'))
+		self.assertTrue(user.check_password(password))
 		self.assertIsNotNone(user.perfil.aceite_termos_em)
 
 	def test_cadastro_de_fornecedor_valida_cnpj_e_cria_fornecedor(self):
+		password = secrets.token_urlsafe(24)
 		response = self.client.post(
 			reverse('contas:cadastro'),
 			{
@@ -68,8 +74,8 @@ class AutenticacaoTests(TestCase):
 				'empresa': 'Fornecedor Rural',
 				'cnpj': '12.345.678/0001-95',
 				'endereco': 'Rua das Flores, 10',
-				'password1': 'AgroConecta#2026',
-				'password2': 'AgroConecta#2026',
+				'password1': password,
+				'password2': password,
 			},
 		)
 
@@ -79,6 +85,7 @@ class AutenticacaoTests(TestCase):
 		self.assertEqual(user.vendedor.cnpj, '12345678000195')
 
 	def test_cadastro_de_fornecedor_exibe_erro_para_cnpj_invalido(self):
+		password = secrets.token_urlsafe(24)
 		response = self.client.post(
 			reverse('contas:cadastro'),
 			{
@@ -92,8 +99,8 @@ class AutenticacaoTests(TestCase):
 				'empresa': 'Fornecedor Rural',
 				'cnpj': '12345678000000',
 				'endereco': 'Rua das Flores, 10',
-				'password1': 'AgroConecta#2026',
-				'password2': 'AgroConecta#2026',
+				'password1': password,
+				'password2': password,
 			},
 		)
 
@@ -103,6 +110,7 @@ class AutenticacaoTests(TestCase):
 		self.assertFalse(User.objects.filter(email='cnpj-invalido@teste.local').exists())
 
 	def test_cadastro_exige_aceite_de_termos_e_privacidade(self):
+		password = secrets.token_urlsafe(24)
 		response = self.client.post(
 			reverse('contas:cadastro'),
 			{
@@ -112,8 +120,8 @@ class AutenticacaoTests(TestCase):
 				'telefone': '82999999999',
 				'cidade': 'Maceió',
 				'estado': 'AL',
-				'password1': 'AgroConecta#2026',
-				'password2': 'AgroConecta#2026',
+				'password1': password,
+				'password2': password,
 			},
 		)
 
@@ -401,8 +409,16 @@ class AutenticacaoTests(TestCase):
 
 
 class SeedDataTests(TestCase):
+	def test_seed_exige_senha_quando_argumento_e_ambiente_estao_ausentes(self):
+		with patch.dict(os.environ):
+			os.environ.pop('DEMO_PASSWORD', None)
+			with self.assertRaises(CommandError):
+				call_command('seed_data', stdout=StringIO())
+
+		self.assertFalse(User.objects.exists())
+
 	def test_seed_preserva_contas_password_e_produtos_realistas(self):
-		senha = 'AgroConecta#Teste2026'
+		senha = secrets.token_urlsafe(24)
 		call_command('seed_data', password=senha, stdout=StringIO())
 
 		for email in (
@@ -423,3 +439,13 @@ class SeedDataTests(TestCase):
 		quantidade_produtos = Produto.objects.count()
 		call_command('seed_data', password=senha, stdout=StringIO())
 		self.assertEqual(Produto.objects.count(), quantidade_produtos)
+
+	def test_seed_usa_demo_password_do_ambiente_sem_exibi_la(self):
+		senha = secrets.token_urlsafe(24)
+		saida = StringIO()
+		with patch.dict(os.environ, {'DEMO_PASSWORD': senha}):
+			call_command('seed_data', stdout=saida)
+
+		usuario = User.objects.get(username='agricultor@agroconecta.local')
+		self.assertTrue(usuario.check_password(senha))
+		self.assertNotIn(senha, saida.getvalue())

@@ -23,28 +23,33 @@ No PowerShell, na pasta do projeto:
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-Copy-Item .env.example .env
+Copy-Item .env.exemplo .env
 python manage.py migrate
-python manage.py seed_data
+$env:DJANGO_DEBUG = "True"
 python manage.py runserver
 ```
 
-Acesse `http://127.0.0.1:8000/`. O arquivo `.env` usa SQLite por padrão. Para
-configurar outro banco, ajuste as variáveis de ambiente conforme `.env.example`
-e aplique as migrações nesse banco.
+Acesse `http://127.0.0.1:8000/`. Configure uma chave aleatória local em
+`DJANGO_SECRET_KEY` no `.env`; nunca a versione. O exemplo usa SQLite e
+`DEBUG=False`. Para configurar outro banco, ajuste as variáveis no `.env`
+conforme `.env.exemplo` e aplique as migrações nesse banco.
+
+Gere uma chave local com `python -c "import secrets; print(secrets.token_urlsafe(50))"`
+e copie o resultado para `DJANGO_SECRET_KEY` no `.env`.
 
 ## Dados de demonstração
 
 O comando `seed_data` cria categorias, produtos, contas de agricultor,
-fornecedores e administrador. Ele não cria pedidos. Em uma base limpa, a senha
-padrão das contas demonstrativas criadas é `AgroConecta#2026`; defina outra
-senha ao criar essas contas com:
+fornecedores e administrador. Ele não cria pedidos. Defina `DEMO_PASSWORD` no
+`.env` antes de executá-lo para que seja usada somente nas contas novas:
 
 ```powershell
-python manage.py seed_data --password "SuaSenhaDeTeste"
+python manage.py seed_data
 ```
 
-Contas criadas:
+O comando não altera senhas de contas existentes. Revise os dados antes de
+executá-lo e troque no banco de demonstração as senhas padrão que já tenham
+sido utilizadas. Contas descritas pelo comando:
 
 - Agricultor: `agricultor@agroconecta.local`
 - Fornecedor: `fornecedor.verde@agroconecta.local`
@@ -52,14 +57,13 @@ Contas criadas:
 - Administrador: `admin@agroconecta.local`
 
 Use essas contas apenas em desenvolvimento ou em uma base descartável de teste.
-O comando não redefine a senha de contas que já existiam. Não reutilize a senha
-padrão em produção.
 
 ## Testes e verificações
 
 Execute os comandos na raiz do projeto:
 
 ```powershell
+$env:DJANGO_DEBUG = "True"
 python manage.py check
 python manage.py makemigrations --check --dry-run
 python manage.py test
@@ -121,20 +125,36 @@ python manage.py runserver
 ```
 
 Gunicorn é um servidor WSGI para Linux/Unix e não é suportado nativamente no
-Windows. Em Linux ou WSL, instale as dependências, aplique as migrações e inicie
-a aplicação:
+Windows. Para usar o `.bat`, instale WSL 2 com Ubuntu e prepare o ambiente Linux:
 
-```bash
-python -m pip install -r requirements.txt
-python manage.py migrate
-python manage.py collectstatic --noinput
-gunicorn setup.wsgi:application --bind 0.0.0.0:8000 --workers 3
+```powershell
+wsl --install --distribution Ubuntu
 ```
 
-Antes de expor a aplicação, configure `DJANGO_SECRET_KEY`,
-`DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS` e o banco de produção. Sirva
-arquivos estáticos e de mídia com um servidor dedicado ou proxy reverso; o
-Gunicorn não os serve diretamente.
+Reinicie o Windows se solicitado e conclua a configuração inicial do Ubuntu.
+Em seguida, no terminal Ubuntu:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-venv python3-dev build-essential default-libmysqlclient-dev libpq-dev pkg-config
+python3 -m venv ~/.venvs/agroconecta-demo
+source ~/.venvs/agroconecta-demo/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Configure `.env` na raiz do projeto no Windows. O exemplo autoriza hosts sob
+`.trycloudflare.com` e origens HTTPS sob `https://*.trycloudflare.com`, domínio
+aleatório usado pelos quick tunnels. Depois execute:
+
+```powershell
+scripts\rodar_demo.bat
+```
+
+O script também está disponível como `scripts/rodar_demo.sh` em Linux. Ambos
+executam `collectstatic` e `migrate`, iniciam Gunicorn apenas em
+`127.0.0.1:8000`, guardam logs estáveis em `logs/` e mostram o comando do
+Cloudflare Tunnel para você executar separadamente. Não use dados reais numa
+demonstração pública.
 
 ## Estrutura
 
@@ -146,6 +166,7 @@ Gunicorn não os serve diretamente.
 - `recomendacoes/`: ranking e recomendações baseadas em compras.
 - `dashboard/`: painéis de agricultor, fornecedor e administrador.
 - `loadtest/`: cenário Locust e instruções para medição de carga.
+- `scripts/`: scripts para iniciar a demonstração local com Gunicorn.
 - `templates/`: templates Django responsivos.
 - `static/`: CSS, JavaScript e imagens.
 
@@ -153,4 +174,4 @@ Gunicorn não os serve diretamente.
 
 Para usar PostgreSQL, configure `DB_ENGINE`, `DB_NAME`, `DB_USER`,
 `DB_PASSWORD`, `DB_HOST` e `DB_PORT` no ambiente, conforme o exemplo comentado
-em `.env.example`, e execute `python manage.py migrate` no banco configurado.
+em `.env.exemplo`, e execute `python manage.py migrate` no banco configurado.

@@ -1,5 +1,9 @@
+import os
+
 from django.contrib.auth import get_user_model
-from django.core.management.base import BaseCommand
+from django.contrib.staticfiles import finders
+from django.core.files import File
+from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils.text import slugify
 
@@ -16,13 +20,18 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument(
             '--password',
-            default='AgroConecta#2026',
-            help='Senha das contas demonstrativas criadas pelo comando.',
+            default=None,
+            help='Sobrescreve DEMO_PASSWORD apenas para as contas novas.',
         )
 
     @transaction.atomic
     def handle(self, *args, **options):
-        password = options['password']
+        password = options['password'] or os.getenv('DEMO_PASSWORD')
+        if not password:
+            raise CommandError(
+                'Defina DEMO_PASSWORD no arquivo .env antes de criar contas '
+                'demonstrativas.'
+            )
         categorias = self._criar_categorias()
         agricultor = self._criar_usuario(
             email='agricultor@agroconecta.local',
@@ -65,7 +74,6 @@ class Command(BaseCommand):
         self.stdout.write(f'Administrador: {administrador.username}')
         self.stdout.write(f'Produtos criados: {produtos}')
         self.stdout.write('Pedidos criados: 0')
-        self.stdout.write(f'Senha das contas demonstrativas: {password}')
 
     def _criar_categorias(self):
         nomes = (
@@ -159,19 +167,19 @@ class Command(BaseCommand):
                 nome='Enxada Reforcada',
             ).update(nome='Enxada Reforçada')
         produtos = (
-            ('Semente de Milho', 'Sementes', fornecedor_a, 'Sementes híbridas de milho para plantio comercial, vendidas em saco.', '289.90', 18, 'saco'),
-            ('Semente de Milho', 'Sementes', fornecedor_b, 'Sementes selecionadas de milho para diferentes ciclos de cultivo.', '249.90', 24, 'saco'),
-            ('Fertilizante NPK', 'Fertilizantes', fornecedor_a, 'Adubo granulado NPK 10-10-10, embalagem de 50 kg.', '189.90', 35, 'saco'),
-            ('Fertilizante Orgânico', 'Fertilizantes', fornecedor_b, 'Composto orgânico para preparo e melhoria do solo, saco de 20 kg.', '49.90', 42, 'saco'),
-            ('Ração para aves de postura', 'Rações', fornecedor_b, 'Ração completa para aves poedeiras, embalagem de 20 kg.', '86.90', 38, 'saco'),
-            ('Defensivo biológico para lagartas', 'Defensivos', fornecedor_a, 'Produto biológico para manejo de lagartas, frasco de 1 litro.', '74.90', 16, 'litro'),
-            ('Óleo mineral agrícola', 'Defensivos', fornecedor_b, 'Óleo mineral para uso agrícola, embalagem de 1 litro.', '39.90', 28, 'litro'),
-            ('Pulverizador Manual', 'Equipamentos', fornecedor_a, 'Pulverizador manual de 16 litros para aplicação em pequenas áreas.', '189.90', 12, 'un'),
-            ('Enxada Reforçada', 'Ferramentas', fornecedor_b, 'Enxada de aço reforçado para preparo manual do solo.', '79.90', 18, 'un'),
+            ('Semente de Milho', 'Sementes', fornecedor_a, 'Sementes híbridas de milho para plantio comercial, vendidas em saco.', '289.90', 18, 'saco', 'semente-milho.png'),
+            ('Semente de Milho', 'Sementes', fornecedor_b, 'Sementes selecionadas de milho para diferentes ciclos de cultivo.', '249.90', 24, 'saco', 'semente-milho.png'),
+            ('Fertilizante NPK', 'Fertilizantes', fornecedor_a, 'Adubo granulado NPK 10-10-10, embalagem de 50 kg.', '189.90', 35, 'saco', 'fertilizante-npk.png'),
+            ('Fertilizante Orgânico', 'Fertilizantes', fornecedor_b, 'Composto orgânico para preparo e melhoria do solo, saco de 20 kg.', '49.90', 42, 'saco', 'fertilizante-organico.png'),
+            ('Ração para aves de postura', 'Rações', fornecedor_b, 'Ração completa para aves poedeiras, embalagem de 20 kg.', '86.90', 38, 'saco', 'racao-aves.png'),
+            ('Defensivo biológico para lagartas', 'Defensivos', fornecedor_a, 'Produto biológico para manejo de lagartas, frasco de 1 litro.', '74.90', 16, 'litro', 'defensivo-biologico.png'),
+            ('Óleo mineral agrícola', 'Defensivos', fornecedor_b, 'Óleo mineral para uso agrícola, embalagem de 1 litro.', '39.90', 28, 'litro', 'oleo-mineral.png'),
+            ('Pulverizador Manual', 'Equipamentos', fornecedor_a, 'Pulverizador manual de 16 litros para aplicação em pequenas áreas.', '189.90', 12, 'un', 'pulverizador.png'),
+            ('Enxada Reforçada', 'Ferramentas', fornecedor_b, 'Enxada de aço reforçado para preparo manual do solo.', '79.90', 18, 'un', 'enxada.png'),
         )
         criados = 0
-        for nome, categoria, fornecedor, descricao, preco, estoque, unidade in produtos:
-            _, created = Produto.objects.update_or_create(
+        for nome, categoria, fornecedor, descricao, preco, estoque, unidade, imagem_demo in produtos:
+            produto, created = Produto.objects.update_or_create(
                 nome=nome,
                 fornecedor=fornecedor,
                 defaults={
@@ -183,5 +191,20 @@ class Command(BaseCommand):
                     'ativo': True,
                 },
             )
+            if not produto.imagem:
+                caminho_imagem = finders.find(
+                    f'images/produtos/{imagem_demo}',
+                )
+                if caminho_imagem is None:
+                    raise CommandError(
+                        f'Imagem demonstrativa não encontrada: {imagem_demo}'
+                    )
+                with open(caminho_imagem, 'rb') as arquivo_imagem:
+                    produto.imagem.save(
+                        imagem_demo,
+                        File(arquivo_imagem),
+                        save=False,
+                    )
+                produto.save(update_fields=['imagem'])
             criados += int(created)
         return criados

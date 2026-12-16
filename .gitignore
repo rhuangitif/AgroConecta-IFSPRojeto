@@ -9,9 +9,11 @@ db.sqlite3
 .env
 .env.*
 !.env.example
+!.env.exemplo
 
 media/
 staticfiles/
+logs/
 
 loadtest/users.csv
 loadtest/resultados_*.csv
